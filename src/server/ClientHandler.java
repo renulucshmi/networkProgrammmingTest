@@ -131,7 +131,7 @@ public class ClientHandler implements Runnable {
         }
         
         // Tally the answer
-        boolean success = pollManager.tallyAnswer(pollId, choice.toUpperCase());
+        boolean success = pollManager.tallyAnswer(pollId, choice.toUpperCase(), student.name);
         
         if (success) {
             student.currentPollAnswered = pollId;

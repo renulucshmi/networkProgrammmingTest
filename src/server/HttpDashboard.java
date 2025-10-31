@@ -333,7 +333,7 @@ public class HttpDashboard {
                 }
                 
                 student.currentPollAnswered = pollId;
-                pollManager.tallyAnswer(pollId, choice);
+                pollManager.tallyAnswer(pollId, choice, name);
                 
                 System.out.println("[Web] " + name + " answered: " + choice);
                 
@@ -584,22 +584,31 @@ public class HttpDashboard {
             
             try {
                 PollStats stats = pollManager.getStats();
+                Poll currentPoll = pollManager.getCurrentPoll();
                 
-                // Get student list
+                // Get student list with their answers
                 String studentsJson = "[";
                 boolean first = true;
                 for (Student s : students.values()) {
                     if (!first) studentsJson += ",";
                     first = false;
                     
-                    Poll currentPoll = pollManager.getCurrentPoll();
                     boolean answered = currentPoll != null && 
                                      s.currentPollAnswered != null && 
                                      s.currentPollAnswered.equals(currentPoll.id);
                     
+                    String studentAnswer = null;
+                    if (currentPoll != null && answered) {
+                        Integer answerIndex = currentPoll.getStudentAnswer(s.name);
+                        if (answerIndex != null) {
+                            studentAnswer = Poll.indexToChoice(answerIndex);
+                        }
+                    }
+                    
                     studentsJson += JsonUtil.buildObject(
                         "name", s.name,
-                        "answered", answered
+                        "answered", answered,
+                        "choice", studentAnswer
                     );
                 }
                 studentsJson += "]";

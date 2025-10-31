@@ -165,6 +165,24 @@
         font-size: 0.85em;
       }
 
+      .student-item .choice-badge {
+        background: #667eea;
+        color: white;
+        padding: 4px 10px;
+        border-radius: 20px;
+        font-size: 0.85em;
+        font-weight: bold;
+        margin-left: 8px;
+      }
+
+      .student-item .choice-badge.correct {
+        background: #10b981;
+      }
+
+      .student-item .choice-badge.incorrect {
+        background: #ef4444;
+      }
+
       .current-poll {
         background: #f8f9fa;
         padding: 20px;
@@ -562,6 +580,12 @@
             document.getElementById("statVotes").textContent =
               data.totalVotes || 0;
 
+            // Get correct answer if poll is revealed
+            let correctAnswer = null;
+            if (data.currentPoll && currentPoll && currentPoll.correct) {
+              correctAnswer = currentPoll.correct;
+            }
+
             // Update students list
             const studentsList = document.getElementById("studentsList");
             if (data.students && data.students.length > 0) {
@@ -569,10 +593,28 @@
                 .map((student) => {
                   const studentName = student.name || student;
                   const answered = student.answered ? "✓" : "○";
+
+                  // Show student's choice if they answered
+                  let choiceBadge = "";
+                  if (student.choice) {
+                    let choiceClass = "choice-badge";
+                    if (correctAnswer) {
+                      // Show if answer is correct or incorrect
+                      choiceClass +=
+                        student.choice === correctAnswer
+                          ? " correct"
+                          : " incorrect";
+                    }
+                    choiceBadge = `<span class="${choiceClass}">${student.choice}</span>`;
+                  }
+
                   return `
                                 <div class="student-item">
                                     <span class="name">${studentName}</span>
-                                    <span class="badge">${answered} Online</span>
+                                    <div>
+                                        ${choiceBadge}
+                                        <span class="badge">${answered} Online</span>
+                                    </div>
                                 </div>
                             `;
                 })

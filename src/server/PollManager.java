@@ -78,7 +78,7 @@ public class PollManager {
      * Record a student's answer.
      * Returns true if answer was recorded, false if poll not active or invalid.
      */
-    public boolean tallyAnswer(String pollId, String choice) {
+    public boolean tallyAnswer(String pollId, String choice, String studentName) {
         Poll poll = currentPoll.get();
         
         // Validate poll exists and is active
@@ -99,7 +99,14 @@ public class PollManager {
         
         // Increment count (thread-safe)
         poll.incrementCount(index);
-        System.out.println("[PollManager] Answer recorded: " + choice + " for " + pollId);
+        
+        // Record student's answer if studentName is provided
+        if (studentName != null && !studentName.isEmpty()) {
+            poll.recordStudentAnswer(studentName, index);
+        }
+        
+        System.out.println("[PollManager] Answer recorded: " + choice + " for " + pollId + 
+                          (studentName != null ? " by " + studentName : ""));
         return true;
     }
     
