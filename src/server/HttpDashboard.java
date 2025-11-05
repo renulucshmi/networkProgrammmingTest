@@ -42,6 +42,8 @@ public class HttpDashboard {
         server.createContext("/student/join", new StudentJoinHandler());
         server.createContext("/student/poll", new StudentPollHandler());
         server.createContext("/student/answer", new StudentAnswerHandler());
+        server.createContext("/student/question", new StudentQuestionHandler());
+        server.createContext("/student/qa", new StudentQAHandler());
         
         // Instructor endpoints
         server.createContext("/instructor/create", new InstructorCreateHandler());
@@ -253,17 +255,62 @@ public class HttpDashboard {
                 
                 Poll currentPoll = pollManager.getCurrentPoll();
                 
-                if (currentPoll == null || !currentPoll.active) {
+                if (currentPoll == null) {
                     String response = JsonUtil.buildObject(
                         "active", false,
-                        "message", "No active poll"
+                        "revealed", false,
+                        "message", "No poll"
                     );
                     sendJson(exchange, 200, response);
                     return;
                 }
                 
+                if (!currentPoll.active && currentPoll.revealed) {
+                    // Poll ended and revealed - send results
+                    PollStats stats = pollManager.getStats();
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("{");
+                    sb.append("\"active\":false,");
+                    sb.append("\"revealed\":true,");
+                    sb.append("\"pollId\":\"").append(currentPoll.id).append("\",");
+                    sb.append("\"question\":\"").append(escapeJson(currentPoll.question)).append("\",");
+                    sb.append("\"correctChoice\":\"").append(stats.correctChoice).append("\",");
+                    
+                    // Build counts array
+                    sb.append("\"counts\":[");
+                    for (int i = 0; i < stats.counts.length; i++) {
+                        if (i > 0) sb.append(",");
+                        sb.append(stats.counts[i]);
+                    }
+                    sb.append("],");
+                    
+                    // Build options array
+                    sb.append("\"options\":[");
+                    for (int i = 0; i < stats.options.length; i++) {
+                        if (i > 0) sb.append(",");
+                        sb.append("\"").append(escapeJson(stats.options[i])).append("\"");
+                    }
+                    sb.append("]");
+                    
+                    sb.append("}");
+                    sendJson(exchange, 200, sb.toString());
+                    return;
+                }
+                
+                if (!currentPoll.active) {
+                    String response = JsonUtil.buildObject(
+                        "active", false,
+                        "revealed", false,
+                        "message", "Poll ended, waiting for reveal"
+                    );
+                    sendJson(exchange, 200, response);
+                    return;
+                }
+                
+                // Active poll
                 String response = JsonUtil.buildObject(
                     "active", true,
+                    "revealed", false,
                     "pollId", currentPoll.id,
                     "question", currentPoll.question,
                     "options", currentPoll.options
@@ -775,4 +822,105 @@ public class HttpDashboard {
         String json = JsonUtil.buildObject("error", message);
         sendJson(exchange, statusCode, json);
     }
+    
+    /**
+     * Handler for /student/question - submit a question during Q&A.
+     */
+    private class StudentQuestionHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            
+            if (!"POST".equals(exchange.getRequestMethod())) {
+                sendError(exchange, 405, "Method not allowed");
+                return;
+            }
+            
+            try {
+                // Read request body
+                InputStream is = exchange.getRequestBody();
+                String body = new String(is.readAllBytes(), "UTF-8");
+                is.close();
+                
+                // Parse JSON
+                Map<String, String> data = JsonUtil.parseObject(body);
+                String studentName = data.get("name");
+                String pollId = data.get("pollId");
+                String questionText = data.get("text");
+                
+                if (studentName == null || pollId == null || questionText == null) {
+                    sendJson(exchange, 400, "{\"success\":false,\"message\":\"Missing fields\"}");
+                    return;
+                }
+                
+                // Add question
+                Models.Question question = pollManager.addQuestion(pollId, studentName, questionText);
+                
+                if (question != null) {
+                    String response = JsonUtil.buildObject("success", "true", "questionId", question.id);
+                    sendJson(exchange, 200, response);
+                } else {
+                    sendJson(exchange, 400, "{\"success\":false,\"message\":\"Failed to submit question\"}");
+                }
+                
+            } catch (Exception e) {
+                e.printStackTrace();
+                sendError(exchange, 500, "Error processing question");
+            }
+        }
+    }
+    
+    /**
+     * Handler for /student/qa - get Q&A updates for a poll.
+     */
+    private class StudentQAHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            
+            try {
+                String query = exchange.getRequestURI().getQuery();
+                String pollId = getQueryParam(query, "pollId");
+                
+                if (pollId == null) {
+                    sendJson(exchange, 400, "{\"questions\":[]}");
+                    return;
+                }
+                
+                // Get questions for this poll
+                java.util.List<Models.Question> questions = pollManager.getQuestions(pollId);
+                
+                // Build JSON response
+                StringBuilder json = new StringBuilder("{\"questions\":[");
+                for (int i = 0; i < questions.size(); i++) {
+                    Models.Question q = questions.get(i);
+                    if (i > 0) json.append(",");
+                    json.append("{");
+                    json.append("\"id\":\"").append(q.id).append("\",");
+                    json.append("\"studentName\":\"").append(q.studentName).append("\",");
+                    json.append("\"questionText\":\"").append(escapeJson(q.questionText)).append("\",");
+                    json.append("\"answer\":").append(q.answer != null ? "\"" + escapeJson(q.answer) + "\"" : "null");
+                    json.append("}");
+                }
+                json.append("]}");
+                
+                sendJson(exchange, 200, json.toString());
+                
+            } catch (Exception e) {
+                e.printStackTrace();
+                sendError(exchange, 500, "Error getting Q&A");
+            }
+        }
+    }
+    
+    private String escapeJson(String str) {
+        if (str == null) return "";
+        return str.replace("\"", "\\\"")
+                  .replace("\n", "\\n")
+                  .replace("\r", "\\r")
+                  .replace("\t", "\\t");
+    }
 }
+

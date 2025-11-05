@@ -130,6 +130,18 @@ public class MainServer {
             case "status":
                 handleStatus();
                 break;
+            
+            case "questions":
+                handleShowQuestions();
+                break;
+            
+            case "answer":
+                if (parts.length < 2) {
+                    System.out.println("Usage: answer <questionId> <your answer text>");
+                    return;
+                }
+                handleAnswerQuestion(parts[1]);
+                break;
                 
             case "help":
                 printHelp();
@@ -234,7 +246,14 @@ public class MainServer {
         }
         
         System.out.println("✓ Correct answer revealed: " + poll.getCorrectChoice());
-        System.out.println("  Check the dashboard for updated results.");
+        System.out.println("  Broadcasting results to all students...");
+        
+        // Broadcast results to all connected students
+        for (ClientHandler handler : handlers.values()) {
+            handler.sendResult(poll);
+        }
+        
+        System.out.println("  ✓ Results sent to " + handlers.size() + " students.");
     }
     
     /**
@@ -282,9 +301,76 @@ public class MainServer {
         System.out.println("║ endpoll                              - End poll           ║");
         System.out.println("║ reveal                               - Reveal answer      ║");
         System.out.println("║ status                               - Show status        ║");
+        System.out.println("║ questions                            - Show student Q&A   ║");
+        System.out.println("║ answer <qId> <text>                  - Answer question    ║");
         System.out.println("║ help                                 - Show this help     ║");
         System.out.println("║ exit                                 - Shutdown server    ║");
         System.out.println("╚═══════════════════════════════════════════════════════════╝");
+    }
+    
+    /**
+     * Show all questions for current poll.
+     */
+    private void handleShowQuestions() {
+        Poll poll = pollManager.getCurrentPoll();
+        if (poll == null) {
+            System.out.println("No poll created yet.");
+            return;
+        }
+        
+        java.util.List<Models.Question> questions = pollManager.getQuestions(poll.id);
+        
+        if (questions.isEmpty()) {
+            System.out.println("\nNo questions yet for this poll.");
+            return;
+        }
+        
+        System.out.println("\n═══ Student Questions ═══");
+        for (Models.Question q : questions) {
+            System.out.println("\n[" + q.id + "] " + q.studentName + " asked:");
+            System.out.println("  Q: " + q.questionText);
+            if (q.isAnswered()) {
+                System.out.println("  A: " + q.answer + " ✓");
+            } else {
+                System.out.println("  A: (not answered yet)");
+            }
+        }
+        System.out.println("\n═══════════════════════\n");
+    }
+    
+    /**
+     * Answer a student question.
+     * Format: answer <questionId> <answer text>
+     */
+    private void handleAnswerQuestion(String args) {
+        String[] parts = args.split("\\s+", 2);
+        if (parts.length < 2) {
+            System.out.println("Usage: answer <questionId> <answer text>");
+            return;
+        }
+        
+        String questionId = parts[0];
+        String answerText = parts[1];
+        
+        boolean success = pollManager.answerQuestion(questionId, answerText);
+        
+        if (success) {
+            System.out.println("✓ Answer sent to all students!");
+            
+            // Find the question and broadcast to all students
+            Poll poll = pollManager.getCurrentPoll();
+            if (poll != null) {
+                java.util.List<Models.Question> questions = pollManager.getQuestions(poll.id);
+                for (Models.Question q : questions) {
+                    if (q.id.equals(questionId)) {
+                        broadcastQAUpdate(q);
+                        break;
+                    }
+                }
+            }
+        } else {
+            System.out.println("✗ Question not found: " + questionId);
+        }
     }
     
     /**
@@ -338,6 +424,23 @@ public class MainServer {
         handlers.remove(id);
         if (student != null) {
             System.out.println("[MainServer] Student unregistered: " + student.name + " (Total: " + students.size() + ")");
+        }
+    }
+    
+    /**
+     * Notify instructor about new question (print to console).
+     */
+    public void notifyNewQuestion(Models.Question question) {
+        System.out.println("\n[NEW QUESTION] From " + question.studentName + ": " + question.questionText);
+        System.out.print("Instructor> ");
+    }
+    
+    /**
+     * Broadcast Q&A update to all connected students.
+     */
+    public void broadcastQAUpdate(Models.Question question) {
+        for (ClientHandler handler : handlers.values()) {
+            handler.sendQAUpdate(question);
         }
     }
     

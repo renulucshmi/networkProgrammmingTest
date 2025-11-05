@@ -2,12 +2,16 @@ package server;
 
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.List;
+import java.util.ArrayList;
 import server.Models.Poll;
 import server.Models.PollStats;
+import server.Models.Question;
 
 /**
  * Thread-safe poll management.
- * Handles poll lifecycle: create, start, end, reveal, and vote tallying.
+ * Handles poll lifecycle: create, start, end, reveal, vote tallying, and Q&A.
  */
 public class PollManager {
     
@@ -16,6 +20,12 @@ public class PollManager {
     
     // Poll ID counter
     private final AtomicInteger pollIdCounter = new AtomicInteger(1);
+    
+    // Question ID counter
+    private final AtomicInteger questionIdCounter = new AtomicInteger(1);
+    
+    // Q&A storage: pollId -> List of questions
+    private final ConcurrentHashMap<String, ConcurrentHashMap<String, Question>> questions = new ConcurrentHashMap<>();
     
     /**
      * Create a new poll (but don't start it yet).
@@ -135,4 +145,67 @@ public class PollManager {
         Poll poll = currentPoll.get();
         return poll != null && poll.active;
     }
+    
+    /**
+     * Add a question from a student during Q&A session.
+     * Returns the created Question object.
+     */
+    public Question addQuestion(String pollId, String studentName, String questionText) {
+        if (pollId == null || studentName == null || questionText == null) {
+            return null;
+        }
+        
+        String qId = "q" + questionIdCounter.getAndIncrement();
+        Question question = new Question(qId, studentName, pollId, questionText);
+        
+        // Get or create question map for this poll
+        questions.computeIfAbsent(pollId, k -> new ConcurrentHashMap<>()).put(qId, question);
+        
+        System.out.println("[PollManager] Question added: " + qId + " from " + studentName);
+        return question;
+    }
+    
+    /**
+     * Answer a question (instructor response).
+     */
+    public boolean answerQuestion(String questionId, String answerText) {
+        if (questionId == null || answerText == null) {
+            return false;
+        }
+        
+        // Find the question across all polls
+        for (ConcurrentHashMap<String, Question> pollQuestions : questions.values()) {
+            Question q = pollQuestions.get(questionId);
+            if (q != null) {
+                q.answer = answerText;
+                System.out.println("[PollManager] Question answered: " + questionId);
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    /**
+     * Get all questions for a specific poll.
+     */
+    public java.util.List<Question> getQuestions(String pollId) {
+        ConcurrentHashMap<String, Question> pollQuestions = questions.get(pollId);
+        if (pollQuestions == null) {
+            return new java.util.ArrayList<>();
+        }
+        return new java.util.ArrayList<>(pollQuestions.values());
+    }
+    
+    /**
+     * Get all questions for the current poll.
+     */
+    public java.util.List<Question> getCurrentPollQuestions() {
+        Poll poll = currentPoll.get();
+        if (poll == null) {
+            return new java.util.ArrayList<>();
+        }
+        return getQuestions(poll.id);
+    }
 }
+

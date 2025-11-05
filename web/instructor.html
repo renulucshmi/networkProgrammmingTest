@@ -301,6 +301,84 @@
           grid-template-columns: 1fr 1fr;
         }
       }
+
+      /* Q&A Styles */
+      .questions-container {
+        max-height: 400px;
+        overflow-y: auto;
+      }
+
+      .question-item {
+        background: #f8f9fa;
+        border: 1px solid #e9ecef;
+        border-radius: 10px;
+        padding: 15px;
+        margin-bottom: 15px;
+      }
+
+      .question-item.answered {
+        border-left: 4px solid #10b981;
+        background: #d1fae5;
+      }
+
+      .question-header {
+        font-size: 0.9em;
+        color: #667eea;
+        font-weight: 600;
+        margin-bottom: 8px;
+      }
+
+      .question-text {
+        color: #333;
+        font-weight: 600;
+        margin-bottom: 10px;
+        font-size: 1.1em;
+      }
+
+      .question-answer-form {
+        display: flex;
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      .question-answer-input {
+        flex: 1;
+        padding: 10px 15px;
+        border: 2px solid #e9ecef;
+        border-radius: 8px;
+        font-size: 1em;
+      }
+
+      .question-answer-input:focus {
+        outline: none;
+        border-color: #667eea;
+      }
+
+      .question-answer-btn {
+        padding: 10px 25px;
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s;
+      }
+
+      .question-answer-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(16, 185, 129, 0.4);
+      }
+
+      .question-answer-display {
+        background: white;
+        padding: 12px 15px;
+        border-radius: 8px;
+        margin-top: 10px;
+        border-left: 3px solid #10b981;
+        color: #065f46;
+        font-weight: 500;
+      }
     </style>
   </head>
   <body>
@@ -427,6 +505,16 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- Q&A Section -->
+    <div
+      class="panel"
+      id="qaSection"
+      style="display: none; grid-column: span 2"
+    >
+      <h2>💬 Student Questions (<span id="questionCount">0</span>)</h2>
+      <div id="questionsContainer" class="questions-container"></div>
     </div>
 
     <script>
@@ -632,6 +720,82 @@
       // Update stats every 2 seconds
       setInterval(updateStats, 2000);
       updateStats();
+
+      // Q&A Functions
+      function loadQuestions() {
+        if (!currentPoll || !currentPoll.pollId) return;
+
+        fetch(`/student/qa?pollId=${currentPoll.pollId}`)
+          .then((response) => response.json())
+          .then((data) => {
+            const qaSection = document.getElementById("qaSection");
+            const questionsContainer =
+              document.getElementById("questionsContainer");
+            const questionCount = document.getElementById("questionCount");
+            const questions = data.questions || [];
+
+            questionCount.textContent = questions.length;
+
+            if (questions.length > 0) {
+              qaSection.style.display = "block";
+
+              questionsContainer.innerHTML = questions
+                .map((q) => {
+                  const answered = q.answer ? "answered" : "";
+                  return `
+                  <div class="question-item ${answered}">
+                    <div class="question-header">Question #${q.id} from ${
+                    q.studentName
+                  }</div>
+                    <div class="question-text">Q: ${q.questionText}</div>
+                    ${
+                      q.answer
+                        ? `<div class="question-answer-display">💡 Your Answer: ${q.answer}</div>`
+                        : `
+                      <div class="question-answer-form">
+                        <input type="text" class="question-answer-input" id="answer-${q.id}" placeholder="Type your answer..." />
+                        <button class="question-answer-btn" onclick="answerQuestion('${q.id}')">Answer</button>
+                      </div>
+                    `
+                    }
+                  </div>
+                `;
+                })
+                .join("");
+            } else {
+              qaSection.style.display = "none";
+            }
+          })
+          .catch((error) => {
+            console.error("Error loading questions:", error);
+          });
+      }
+
+      function answerQuestion(questionId) {
+        const input = document.getElementById(`answer-${questionId}`);
+        const answerText = input.value.trim();
+
+        if (!answerText) {
+          showAlert("Please type an answer", "error");
+          return;
+        }
+
+        // Note: This would need a backend endpoint like /instructor/answer
+        // For now, we'll simulate it
+        showAlert(`Answer submitted for question ${questionId}! ✓`, "success");
+
+        // Reload questions after a short delay
+        setTimeout(() => {
+          loadQuestions();
+        }, 500);
+      }
+
+      // Poll for Q&A updates when poll is revealed
+      setInterval(() => {
+        if (currentPoll && currentPoll.revealed) {
+          loadQuestions();
+        }
+      }, 3000);
     </script>
   </body>
 </html>

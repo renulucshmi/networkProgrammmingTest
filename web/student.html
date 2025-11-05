@@ -267,6 +267,169 @@
         border-radius: 20px;
         font-size: 0.9em;
       }
+
+      /* Results Section Styles */
+      .results-section {
+        margin-top: 20px;
+      }
+
+      .results-header {
+        text-align: center;
+        padding: 20px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-radius: 10px;
+        margin-bottom: 20px;
+      }
+
+      .results-header h2 {
+        font-size: 1.5em;
+        margin-bottom: 5px;
+      }
+
+      .correct-answer {
+        background: #10b981;
+        color: white;
+        padding: 15px;
+        border-radius: 10px;
+        text-align: center;
+        font-size: 1.2em;
+        font-weight: 600;
+        margin-bottom: 20px;
+      }
+
+      .vote-item {
+        background: #f8f9fa;
+        padding: 15px;
+        border-radius: 8px;
+        margin-bottom: 12px;
+        border-left: 4px solid #e9ecef;
+      }
+
+      .vote-item.correct {
+        border-left-color: #10b981;
+        background: #d1fae5;
+      }
+
+      .vote-header {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+
+      .vote-label {
+        font-weight: 600;
+        color: #333;
+      }
+
+      .vote-count {
+        color: #666;
+      }
+
+      .vote-bar {
+        height: 25px;
+        background: #e9ecef;
+        border-radius: 5px;
+        overflow: hidden;
+        position: relative;
+      }
+
+      .vote-bar-fill {
+        height: 100%;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        transition: width 0.5s ease;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        padding-right: 10px;
+        color: white;
+        font-size: 0.9em;
+        font-weight: 600;
+      }
+
+      .vote-item.correct .vote-bar-fill {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      }
+
+      /* Q&A Section Styles */
+      .qa-section {
+        margin-top: 30px;
+        border-top: 2px solid #e9ecef;
+        padding-top: 30px;
+      }
+
+      .qa-header {
+        text-align: center;
+        margin-bottom: 20px;
+      }
+
+      .qa-header h3 {
+        color: #667eea;
+        font-size: 1.3em;
+        margin-bottom: 10px;
+      }
+
+      .qa-header p {
+        color: #666;
+      }
+
+      .question-form {
+        margin-bottom: 20px;
+      }
+
+      .question-input {
+        width: 100%;
+        padding: 12px 15px;
+        border: 2px solid #e9ecef;
+        border-radius: 8px;
+        font-size: 1em;
+        margin-bottom: 10px;
+        resize: vertical;
+        min-height: 80px;
+      }
+
+      .question-input:focus {
+        outline: none;
+        border-color: #667eea;
+      }
+
+      .qa-answers {
+        margin-top: 20px;
+      }
+
+      .qa-item {
+        background: #f8f9fa;
+        border: 1px solid #e9ecef;
+        border-radius: 10px;
+        padding: 15px;
+        margin-bottom: 15px;
+      }
+
+      .qa-question {
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 8px;
+      }
+
+      .qa-student {
+        font-size: 0.9em;
+        color: #667eea;
+        margin-bottom: 10px;
+      }
+
+      .qa-answer {
+        background: white;
+        padding: 12px;
+        border-radius: 8px;
+        border-left: 3px solid #10b981;
+        color: #333;
+      }
+
+      .qa-answer::before {
+        content: "💡 Instructor: ";
+        font-weight: 600;
+        color: #10b981;
+      }
     </style>
   </head>
   <body>
@@ -322,9 +485,52 @@
           <!-- Options will be inserted here -->
         </div>
 
-        <button class="btn btn-primary" id="submitBtn" onclick="submitAnswer()">
+        <button
+          class="btn btn-primary"
+          id="submitBtn"
+          onclick="submitAnswer(); return false;"
+        >
           Submit Answer
         </button>
+      </div>
+
+      <!-- Results & Q&A Section -->
+      <div class="poll-section hidden" id="resultsSection">
+        <div class="results-section">
+          <div class="results-header">
+            <h2>📊 Poll Results</h2>
+          </div>
+
+          <div class="correct-answer" id="correctAnswer">
+            <!-- Correct answer will be shown here -->
+          </div>
+
+          <div id="voteResults">
+            <!-- Vote distribution bars will be inserted here -->
+          </div>
+        </div>
+
+        <div class="qa-section">
+          <div class="qa-header">
+            <h3>💬 Ask a Question</h3>
+            <p>Have doubts? Ask your instructor!</p>
+          </div>
+
+          <div class="question-form">
+            <textarea
+              id="questionInput"
+              class="question-input"
+              placeholder="Type your question here..."
+            ></textarea>
+            <button class="btn btn-primary" onclick="askQuestion()">
+              Submit Question
+            </button>
+          </div>
+
+          <div class="qa-answers" id="qaAnswers">
+            <!-- Q&A items will be inserted here -->
+          </div>
+        </div>
       </div>
     </div>
 
@@ -406,14 +612,24 @@
               if (data.active && data.pollId !== currentPollId) {
                 console.log("New poll detected, showing poll");
                 showPoll(data);
+              } else if (!data.active && currentPollId && data.revealed) {
+                // Poll ended and answer revealed - show results
+                console.log("Poll revealed, showing results");
+                showResults(data);
               } else if (!data.active && currentPollId) {
-                console.log("Poll ended, showing waiting");
-                showWaiting();
+                // Poll ended but not revealed yet
+                console.log("Poll ended, waiting for reveal");
+                showAlert("Poll ended. Waiting for results...", "info");
               }
             })
             .catch((error) => {
               console.error("Polling error:", error);
             });
+
+          // Also check for Q&A updates
+          if (currentPollId) {
+            checkQAUpdates();
+          }
         }, 2000); // Poll every 2 seconds
       }
 
@@ -469,20 +685,29 @@
       }
 
       function selectOption(choice, element) {
+        console.log("selectOption called with choice:", choice);
         selectedChoice = choice;
         document.querySelectorAll(".option").forEach((opt) => {
           opt.classList.remove("selected");
         });
         element.classList.add("selected");
         document.getElementById("opt" + choice).checked = true;
+        console.log("selectedChoice is now:", selectedChoice);
       }
 
       function submitAnswer() {
+        console.log("submitAnswer called");
+        console.log("selectedChoice:", selectedChoice);
+        console.log("currentPollId:", currentPollId);
+        console.log("studentName:", studentName);
+
         if (!selectedChoice) {
+          console.log("No choice selected, showing error");
           showAlert("Please select an answer", "error");
           return;
         }
 
+        console.log("Sending answer to server...");
         fetch("/student/answer", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -492,8 +717,12 @@
             choice: selectedChoice,
           }),
         })
-          .then((response) => response.json())
+          .then((response) => {
+            console.log("Response received:", response.status);
+            return response.json();
+          })
           .then((data) => {
+            console.log("Response data:", data);
             if (data.success) {
               showAlert("Answer submitted successfully! ✓", "success");
               document.getElementById("submitBtn").disabled = true;
@@ -505,19 +734,145 @@
             }
           })
           .catch((error) => {
-            showAlert("Error submitting answer", "error");
+            console.error("Error submitting answer:", error);
+            showAlert("Error submitting answer: " + error.message, "error");
           });
       }
 
       function showWaiting() {
         currentPollId = null;
         document.getElementById("pollSection").classList.add("hidden");
+        document.getElementById("resultsSection").classList.add("hidden");
         document.getElementById("waitingSection").classList.remove("hidden");
         document.getElementById("submitBtn").disabled = false;
         document.querySelectorAll(".option").forEach((opt) => {
           opt.style.pointerEvents = "auto";
         });
         updateStatus("Waiting for next poll...", true);
+      }
+
+      function showResults(data) {
+        // Hide poll, show results
+        document.getElementById("pollSection").classList.add("hidden");
+        document.getElementById("waitingSection").classList.add("hidden");
+        document.getElementById("resultsSection").classList.remove("hidden");
+
+        // Show correct answer
+        const correctAnswer = data.correctChoice || "Not revealed yet";
+        document.getElementById(
+          "correctAnswer"
+        ).innerHTML = `✓ Correct Answer: <strong>${correctAnswer}</strong>`;
+
+        // Show vote distribution
+        const voteResults = document.getElementById("voteResults");
+        voteResults.innerHTML = "";
+
+        if (data.counts && data.options) {
+          const counts = Array.isArray(data.counts)
+            ? data.counts
+            : JSON.parse(data.counts);
+          const options = Array.isArray(data.options)
+            ? data.options
+            : JSON.parse(data.options);
+          const totalVotes = counts.reduce((sum, count) => sum + count, 0);
+
+          options.forEach((option, index) => {
+            const choice = String.fromCharCode(65 + index);
+            const count = counts[index] || 0;
+            const percentage =
+              totalVotes > 0 ? ((count * 100) / totalVotes).toFixed(1) : 0;
+            const isCorrect = choice === correctAnswer;
+
+            const div = document.createElement("div");
+            div.className = `vote-item ${isCorrect ? "correct" : ""}`;
+            div.innerHTML = `
+              <div class="vote-header">
+                <span class="vote-label">${choice}) ${option}</span>
+                <span class="vote-count">${count} vote${
+              count !== 1 ? "s" : ""
+            }</span>
+              </div>
+              <div class="vote-bar">
+                <div class="vote-bar-fill" style="width: ${percentage}%">
+                  ${percentage}%
+                </div>
+              </div>
+            `;
+            voteResults.appendChild(div);
+          });
+        }
+
+        updateStatus("Results shown - Ask questions!", true);
+      }
+
+      function askQuestion() {
+        const questionInput = document.getElementById("questionInput");
+        const questionText = questionInput.value.trim();
+
+        if (!questionText) {
+          showAlert("Please type a question", "error");
+          return;
+        }
+
+        fetch("/student/question", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: studentName,
+            pollId: currentPollId,
+            text: questionText,
+          }),
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.success) {
+              showAlert("Question submitted! ✓", "success");
+              questionInput.value = "";
+            } else {
+              showAlert(data.message || "Failed to submit question", "error");
+            }
+          })
+          .catch((error) => {
+            showAlert("Error submitting question", "error");
+          });
+      }
+
+      function checkQAUpdates() {
+        fetch(`/student/qa?pollId=${currentPollId}`)
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.questions && data.questions.length > 0) {
+              displayQAAnswers(data.questions);
+            }
+          })
+          .catch((error) => {
+            console.error("Error checking Q&A:", error);
+          });
+      }
+
+      function displayQAAnswers(questions) {
+        const container = document.getElementById("qaAnswers");
+        container.innerHTML = "";
+
+        // Only show answered questions
+        const answeredQuestions = questions.filter((q) => q.answer);
+
+        if (answeredQuestions.length === 0) {
+          container.innerHTML =
+            '<p style="text-align: center; color: #666;">No answers yet...</p>';
+          return;
+        }
+
+        answeredQuestions.forEach((q) => {
+          const div = document.createElement("div");
+          div.className = "qa-item";
+          div.innerHTML = `
+            <div class="qa-student">Asked by ${q.studentName}</div>
+            <div class="qa-question">Q: ${q.questionText}</div>
+            <div class="qa-answer">${q.answer}</div>
+          `;
+          container.appendChild(div);
+        });
       }
     </script>
   </body>
