@@ -2,6 +2,9 @@ package server;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.List;
+import java.util.ArrayList;
 
 /**
  * Data models for the polling system.
@@ -25,6 +28,9 @@ public class Models {
         // Thread-safe vote counts per option
         public final ConcurrentHashMap<Integer, AtomicInteger> counts;
         
+        // Track which student picked which answer (studentName -> optionIndex)
+        public final ConcurrentHashMap<String, Integer> studentAnswers;
+        
         public Poll(String id, String question, String[] options, int correctIndex, int timeoutSeconds) {
             this.id = id;
             this.question = question;
@@ -35,6 +41,7 @@ public class Models {
             this.active = false;
             this.revealed = false;
             this.counts = new ConcurrentHashMap<>();
+            this.studentAnswers = new ConcurrentHashMap<>();
             
             // Initialize counts for each option
             for (int i = 0; i < options.length; i++) {
@@ -46,6 +53,16 @@ public class Models {
             if (optionIndex >= 0 && optionIndex < options.length) {
                 counts.get(optionIndex).incrementAndGet();
             }
+        }
+        
+        public void recordStudentAnswer(String studentName, int optionIndex) {
+            if (optionIndex >= 0 && optionIndex < options.length) {
+                studentAnswers.put(studentName, optionIndex);
+            }
+        }
+        
+        public Integer getStudentAnswer(String studentName) {
+            return studentAnswers.get(studentName);
         }
         
         public int getCount(int optionIndex) {
@@ -135,4 +152,30 @@ public class Models {
             this.correctChoice = poll.revealed ? poll.getCorrectChoice() : null;
         }
     }
+    
+    /**
+     * Represents a question asked by a student during Q&A session.
+     */
+    public static class Question {
+        public final String id;
+        public final String studentName;
+        public final String pollId;
+        public final String questionText;
+        public final long timestamp;
+        public String answer; // Instructor's answer (null if unanswered)
+        
+        public Question(String id, String studentName, String pollId, String questionText) {
+            this.id = id;
+            this.studentName = studentName;
+            this.pollId = pollId;
+            this.questionText = questionText;
+            this.timestamp = System.currentTimeMillis();
+            this.answer = null;
+        }
+        
+        public boolean isAnswered() {
+            return answer != null && !answer.isEmpty();
+        }
+    }
 }
+

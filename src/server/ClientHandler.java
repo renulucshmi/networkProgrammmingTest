@@ -64,6 +64,8 @@ public class ClientHandler implements Runnable {
                 handleJoin(msg);
             } else if ("answer".equals(type)) {
                 handleAnswer(msg);
+            } else if ("question".equals(type)) {
+                handleQuestion(msg);
             } else if ("PING".equals(json)) {
                 out.println("PONG");
             } else {
@@ -131,7 +133,7 @@ public class ClientHandler implements Runnable {
         }
         
         // Tally the answer
-        boolean success = pollManager.tallyAnswer(pollId, choice.toUpperCase());
+        boolean success = pollManager.tallyAnswer(pollId, choice.toUpperCase(), student.name);
         
         if (success) {
             student.currentPollAnswered = pollId;
@@ -146,6 +148,42 @@ public class ClientHandler implements Runnable {
             System.out.println("[ClientHandler] " + student.name + " answered: " + choice);
         } else {
             sendError("Failed to record answer (poll may be closed)");
+        }
+    }
+    
+    /**
+     * Handle student question during Q&A session.
+     */
+    private void handleQuestion(Map<String, String> msg) {
+        if (student == null) {
+            sendError("Must join first");
+            return;
+        }
+        
+        String pollId = msg.get("pollId");
+        String questionText = msg.get("text");
+        
+        if (pollId == null || questionText == null || questionText.trim().isEmpty()) {
+            sendError("Invalid question");
+            return;
+        }
+        
+        // Add question to poll manager
+        Models.Question question = pollManager.addQuestion(pollId, student.name, questionText.trim());
+        
+        if (question != null) {
+            String response = JsonUtil.buildObject(
+                "type", "ack",
+                "message", "Question submitted successfully"
+            );
+            out.println(response);
+            
+            System.out.println("[ClientHandler] Question from " + student.name + ": " + questionText);
+            
+            // Notify instructor (via MainServer broadcast)
+            server.notifyNewQuestion(question);
+        } else {
+            sendError("Failed to submit question");
         }
     }
     
@@ -186,6 +224,22 @@ public class ClientHandler implements Runnable {
             "id", poll.id,
             "counts", counts,
             "correct", poll.revealed ? poll.getCorrectChoice() : null
+        );
+        out.println(json);
+    }
+    
+    /**
+     * Send Q&A notification to client (instructor answered a question).
+     */
+    public void sendQAUpdate(Models.Question question) {
+        if (out == null || question == null) return;
+        
+        String json = JsonUtil.buildObject(
+            "type", "qa_update",
+            "questionId", question.id,
+            "studentName", question.studentName,
+            "questionText", question.questionText,
+            "answer", question.answer != null ? question.answer : ""
         );
         out.println(json);
     }

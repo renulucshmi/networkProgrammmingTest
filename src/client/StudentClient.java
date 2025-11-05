@@ -23,6 +23,7 @@ public class StudentClient {
     private BufferedReader in;
     private PrintWriter out;
     private String studentName;
+    private String currentPollId; // Track current poll for Q&A
     private volatile boolean running = true;
     
     public StudentClient(String name) {
@@ -112,6 +113,9 @@ public class StudentClient {
                 case "ack":
                     handleAck(msg);
                     break;
+                case "qa_update":
+                    handleQAUpdate(msg);
+                    break;
                 case "error":
                     handleError(msg);
                     break;
@@ -140,6 +144,9 @@ public class StudentClient {
     private void handlePoll(Map<String, String> msg, String rawJson) {
         String pollId = msg.get("id");
         String question = msg.get("question");
+        
+        // Store current poll ID for Q&A
+        currentPollId = pollId;
         
         System.out.println("\n" + "═".repeat(60));
         System.out.println("📊 NEW POLL RECEIVED");
@@ -232,7 +239,8 @@ public class StudentClient {
     }
     
     /**
-     * Handle result message.
+     * Handle result message with detailed vote distribution.
+     * Shows correct answer and how many students picked each option.
      */
     private void handleResult(Map<String, String> msg) {
         System.out.println("\n" + "═".repeat(60));
@@ -240,15 +248,175 @@ public class StudentClient {
         System.out.println("═".repeat(60));
         
         String correct = msg.get("correct");
-        if (correct != null && !correct.equals("null")) {
-            System.out.println("Correct Answer: " + correct);
+        String countsStr = msg.get("counts");
+        
+        // Parse and display vote counts for each option
+        if (countsStr != null && !countsStr.equals("null")) {
+            int[] counts = parseCountsArray(countsStr);
+            if (counts != null && counts.length > 0) {
+                System.out.println("\nVote Distribution:");
+                System.out.println();
+                
+                int totalVotes = 0;
+                for (int count : counts) {
+                    totalVotes += count;
+                }
+                
+                // Display each option with vote count and percentage
+                String[] choices = {"A", "B", "C", "D", "E", "F", "G", "H"};
+                for (int i = 0; i < counts.length && i < choices.length; i++) {
+                    String choice = choices[i];
+                    int count = counts[i];
+                    double percentage = totalVotes > 0 ? (count * 100.0 / totalVotes) : 0;
+                    
+                    // Mark correct answer with a check mark
+                    String marker = "";
+                    if (correct != null && !correct.equals("null") && choice.equals(correct)) {
+                        marker = " ✓ CORRECT";
+                    }
+                    
+                    // Create visual bar graph
+                    String bar = createBar(count, totalVotes);
+                    
+                    System.out.printf("  %s: %2d votes (%.1f%%)  %s%s\n", 
+                                    choice, count, percentage, bar, marker);
+                }
+                
+                System.out.println("\n  Total Votes: " + totalVotes);
+            }
         }
         
-        // Note: counts are in array format, would need better parsing for full display
-        System.out.println("\nCheck the dashboard for detailed results:");
-        System.out.println("http://localhost:8090/");
+        // Display correct answer prominently
+        if (correct != null && !correct.equals("null")) {
+            System.out.println();
+            System.out.println("┌" + "─".repeat(58) + "┐");
+            System.out.println("│ CORRECT ANSWER: " + correct + " ".repeat(40) + "│");
+            System.out.println("└" + "─".repeat(58) + "┘");
+        } else {
+            System.out.println("\n(Correct answer not yet revealed)");
+        }
+        
+        System.out.println("\nFor more details, visit: http://localhost:8090/");
         System.out.println("═".repeat(60));
         System.out.println();
+        
+        // Prompt for Q&A session
+        promptForQuestion();
+    }
+    
+    /**
+     * Prompt student to ask a question after seeing results.
+     */
+    private void promptForQuestion() {
+        System.out.println("💬 Do you have any questions about this poll?");
+        System.out.print("Type your question (or press Enter to skip): ");
+        
+        Thread inputThread = new Thread(() -> {
+            try (Scanner scanner = new Scanner(System.in)) {
+                String question = scanner.nextLine().trim();
+                
+                if (!question.isEmpty()) {
+                    sendQuestion(question);
+                } else {
+                    System.out.println("[Client] Waiting for next poll or Q&A updates...");
+                }
+            } catch (Exception e) {
+                System.err.println("[Client] Input error: " + e.getMessage());
+            }
+        });
+        inputThread.setDaemon(true);
+        inputThread.start();
+    }
+    
+    /**
+     * Send a question to the server.
+     */
+    private void sendQuestion(String questionText) {
+        // Get current poll ID (assuming it's stored somewhere)
+        // For simplicity, we'll use a class variable
+        if (currentPollId == null) {
+            System.out.println("✗ No active poll to ask questions about");
+            return;
+        }
+        
+        String json = buildJson("type", "question", "pollId", currentPollId, "text", questionText);
+        out.println(json);
+        System.out.println("[Client] Question submitted. Waiting for instructor response...");
+    }
+    
+    /**
+     * Handle Q&A update from instructor.
+     */
+    private void handleQAUpdate(Map<String, String> msg) {
+        String questionText = msg.get("questionText");
+        String answer = msg.get("answer");
+        String studentName = msg.get("studentName");
+        
+        if (answer == null || answer.isEmpty()) {
+            return; // Not answered yet
+        }
+        
+        System.out.println("\n" + "═".repeat(60));
+        System.out.println("📢 INSTRUCTOR ANSWERED A QUESTION");
+        System.out.println("═".repeat(60));
+        System.out.println("Student: " + studentName);
+        System.out.println("Question: " + questionText);
+        System.out.println();
+        System.out.println("Answer: " + answer);
+        System.out.println("═".repeat(60));
+        System.out.println();
+    }
+    
+    /**
+     * Parse counts array from JSON string.
+     * Handles format like "[1,2,3,4]" or "1,2,3,4"
+     */
+    private int[] parseCountsArray(String countsStr) {
+        try {
+            // Remove brackets and split by comma
+            countsStr = countsStr.replace("[", "").replace("]", "").trim();
+            
+            if (countsStr.isEmpty()) {
+                return new int[0];
+            }
+            
+            String[] parts = countsStr.split(",");
+            int[] counts = new int[parts.length];
+            
+            for (int i = 0; i < parts.length; i++) {
+                counts[i] = Integer.parseInt(parts[i].trim());
+            }
+            
+            return counts;
+        } catch (Exception e) {
+            System.err.println("[Client] Error parsing counts: " + e.getMessage());
+            return null;
+        }
+    }
+    
+    /**
+     * Create a visual bar graph for vote count.
+     * 
+     * @param count - Number of votes for this option
+     * @param total - Total number of votes
+     * @return String representation of bar (e.g., "████░░░░░░")
+     */
+    private String createBar(int count, int total) {
+        if (total == 0) return "";
+        
+        int barLength = 20; // Maximum bar length in characters
+        int filled = (int) Math.round((count * barLength) / (double) total);
+        
+        StringBuilder bar = new StringBuilder();
+        for (int i = 0; i < barLength; i++) {
+            if (i < filled) {
+                bar.append("█");
+            } else {
+                bar.append("░");
+            }
+        }
+        
+        return bar.toString();
     }
     
     /**
